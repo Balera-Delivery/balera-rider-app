@@ -1,36 +1,31 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
-import '../../constants/app_styles.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/delivery_order.dart';
 import '../../services/delivery_service.dart';
-import '../../widgets/status_badge.dart';
+import '../../widgets/rider_top_bar.dart';
 
+/// History: the rider's finished deliveries (newest first). Tap one for its details.
 class DeliveryHistoryScreen extends StatefulWidget {
-  final bool showBackButton;
-
-  const DeliveryHistoryScreen({
-    super.key,
-    this.showBackButton = false,
-  });
+  const DeliveryHistoryScreen({super.key});
 
   @override
   State<DeliveryHistoryScreen> createState() => _DeliveryHistoryScreenState();
 }
 
 class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
-  final DeliveryService _deliveryService = DeliveryService();
-  int _selectedFilterIndex = 0; // 0: All, 1: Completed, 2: Cancelled
+  final DeliveryService _service = DeliveryService();
 
   @override
   void initState() {
     super.initState();
-    _deliveryService.addListener(_onUpdate);
-    _deliveryService.fetchDeliveryHistory().catchError((_) {});
+    _service.addListener(_onUpdate);
+    _service.fetchDeliveryHistory().catchError((_) {});
   }
 
   @override
   void dispose() {
-    _deliveryService.removeListener(_onUpdate);
+    _service.removeListener(_onUpdate);
     super.dispose();
   }
 
@@ -38,351 +33,177 @@ class _DeliveryHistoryScreenState extends State<DeliveryHistoryScreen> {
     if (mounted) setState(() {});
   }
 
-  void _showHistoryDetails(DeliveryOrder order) {
+  void _showDetails(DeliveryOrder o) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  order.displayId,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(o.displayId,
+                        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
                   ),
-                ),
-                StatusBadge(status: order.status),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Divider(height: 1, color: AppColors.divider),
-            const SizedBox(height: 16),
-
-            _receiptRow('Date & Time', order.date),
-            _receiptRow('Customer', order.customerName),
-            _receiptRow('Recipient', order.receiverName),
-            _receiptRow('Item Category', order.itemType),
-            _receiptRow('Pickup Address', order.pickupLocation),
-            _receiptRow('Drop-off Address', order.dropoffLocation),
-            _receiptRow('Distance', order.distance),
-            _receiptRow(
-              'Rider Fee Earned',
-              'ETB ${order.paymentAmount.toStringAsFixed(2)}',
-              isBold: true,
-            ),
-
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyles.radiusMedium,
+                  _statusChip(o.status),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _row(tr('date'), o.date),
+              _row(tr('customer'), o.customerName),
+              _row(tr('type'), o.pickupStops.isNotEmpty ? tr('food') : tr('package')),
+              _row(tr('pickup'), o.pickupLocation),
+              _row(tr('dropOff'), o.dropoffLocation),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                ),
-                child: const Text(
-                  'Close Receipt',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
+                  child: Text(tr('close'), style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _receiptRow(String label, String value, {bool isBold = false}) {
+  Widget _row(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(width: 16),
+          SizedBox(width: 96, child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary))),
           Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
-                color: isBold ? AppColors.primary : AppColors.textPrimary,
-              ),
-            ),
+            child: Text(value,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _statusChip(DeliveryStatus s) {
+    final cancelled = s == DeliveryStatus.cancelled;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: cancelled ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        tr('st_${s.name}'),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: cancelled ? AppColors.danger : const Color(0xFF15803D),
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final historyList = _deliveryService.historyDeliveries;
-
-    List<DeliveryOrder> filteredOrders;
-    if (_selectedFilterIndex == 1) {
-      filteredOrders = historyList
-          .where((d) =>
-              d.status == DeliveryStatus.completed ||
-              d.status == DeliveryStatus.delivered)
-          .toList();
-    } else if (_selectedFilterIndex == 2) {
-      filteredOrders = historyList
-          .where((d) => d.status == DeliveryStatus.cancelled)
-          .toList();
-    } else {
-      filteredOrders = historyList;
-    }
-
+    final list = _service.historyDeliveries;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: widget.showBackButton
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                    color: AppColors.textPrimary, size: 20),
-                onPressed: () => Navigator.pop(context),
-              )
-            : null,
-        title: const Text(
-          'Delivery History',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        centerTitle: true,
-      ),
       body: Column(
         children: [
-          const SizedBox(height: 12),
-
-          // Segmented Filter Tabs: All | Completed | Cancelled
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                children: [
-                  _filterTabItem('All', 0),
-                  _filterTabItem('Completed', 1),
-                  _filterTabItem('Cancelled', 2),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Orders List
+          RiderTopBar(title: tr('history')),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () async {
-                await _deliveryService.fetchDeliveryHistory();
-              },
-              child: filteredOrders.isEmpty
+              onRefresh: _service.fetchDeliveryHistory,
+              child: list.isEmpty
                   ? ListView(
                       children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.4,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: const [
-                                Icon(
-                                  Icons.history_toggle_off_rounded,
-                                  size: 64,
-                                  color: AppColors.textMuted,
-                                ),
-                                SizedBox(height: 12),
-                                Text(
-                                  'No deliveries in this filter',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        const SizedBox(height: 90),
+                        const Icon(Icons.receipt_long_outlined, size: 60, color: AppColors.textMuted),
+                        const SizedBox(height: 12),
+                        Center(
+                          child: Text(tr('noHistory'),
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
                         ),
                       ],
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16.0, vertical: 8.0),
-                      itemCount: filteredOrders.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final order = filteredOrders[index];
-                        return _buildHistoryCard(order);
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, i) {
+                        final o = list[i];
+                        return Material(
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: const BorderSide(color: AppColors.border),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => _showDetails(o),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(o.displayId,
+                                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                                      ),
+                                      _statusChip(o.status),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.location_on_rounded, size: 16, color: AppColors.danger),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(o.dropoffLocation,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(o.date, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
                       },
                     ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _filterTabItem(String label, int index) {
-    final isSelected = _selectedFilterIndex == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedFilterIndex = index),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: isSelected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? AppColors.primary : AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHistoryCard(DeliveryOrder order) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppStyles.radiusLarge,
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppStyles.cardShadow,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: AppStyles.radiusLarge,
-          onTap: () => _showHistoryDetails(order),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Row: ID, Earnings, Status Badge
-                Row(
-                  children: [
-                    Text(
-                      order.displayId,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      'ETB ${order.paymentAmount.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                // Destination Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        order.dropoffLocation,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    StatusBadge(status: order.status),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                // Date & Time
-                Text(
-                  order.date,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

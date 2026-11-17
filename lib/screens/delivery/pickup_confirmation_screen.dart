@@ -1,3 +1,4 @@
+import '../../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_styles.dart';
@@ -40,7 +41,7 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update status: $e'),
+            content: Text('Failed to update status: ${e.toString().replaceAll('ApiException: ', '')}'),
             backgroundColor: AppColors.danger,
           ),
         );
@@ -65,8 +66,8 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
               color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Pickup Confirmation',
+        title: Text(
+          tr('pickupTitle'),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -135,8 +136,8 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
               const SizedBox(height: 28),
 
               // Headline & Subtitle
-              const Text(
-                'Confirm Pickup',
+              Text(
+                tr('confirmPickup'),
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -144,10 +145,14 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Have you picked up the package\nfrom the customer?',
+              Text(
+                widget.order.pickupStops.length > 1
+                    ? 'Have you collected the items\nfrom all ${widget.order.pickupStops.length} restaurants?'
+                    : widget.order.pickupStops.length == 1
+                        ? 'Have you collected the items\nfrom ${widget.order.pickupStops.first.name}?'
+                        : 'Have you picked up the package\nfrom the sender?',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondary,
                   height: 1.4,
@@ -169,7 +174,7 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.order.id,
+                      widget.order.displayId,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -179,19 +184,19 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
                     const SizedBox(height: 16),
 
                     _infoRow(
-                      label: 'Pickup',
+                      label: tr('pickup'),
                       value: widget.order.pickupLocation,
                       icon: Icons.location_on_outlined,
                     ),
                     const SizedBox(height: 12),
                     _infoRow(
-                      label: 'Customer',
+                      label: tr('customer'),
                       value: widget.order.customerName,
                       icon: Icons.person_outline_rounded,
                     ),
                     const SizedBox(height: 12),
                     _infoRow(
-                      label: 'Item',
+                      label: tr('item'),
                       value: widget.order.itemType,
                       icon: Icons.inventory_2_outlined,
                     ),
@@ -203,7 +208,7 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
 
               // Primary Action Button
               CustomButton(
-                text: 'Confirm Pickup',
+                text: tr('confirmPickup'),
                 backgroundColor: AppColors.primary,
                 isLoading: _isProcessing,
                 onPressed: _confirmPickup,
@@ -226,7 +231,8 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
       children: [
         Icon(icon, size: 18, color: AppColors.textSecondary),
         const SizedBox(width: 10),
-        Column(
+        Expanded(
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -247,6 +253,7 @@ class _PickupConfirmationScreenState extends State<PickupConfirmationScreen> {
               ),
             ),
           ],
+          ),
         ),
       ],
     );

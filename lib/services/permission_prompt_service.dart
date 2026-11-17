@@ -1,3 +1,4 @@
+import '../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,13 +22,17 @@ class RiderPermissionPromptService {
         context: context,
         isDismissible: false,
         enableDrag: false,
+        isScrollControlled: true, // may be taller than half the screen (small phones, large text)
         backgroundColor: Colors.transparent,
         builder: (ctx) => Container(
           decoration: const BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+          child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,15 +53,15 @@ class RiderPermissionPromptService {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.12),
+                      color: AppColors.primary.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.two_wheeler_rounded, color: AppColors.primary, size: 26),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Rider Essential Permissions',
+                      tr('permTitle'),
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -68,21 +73,21 @@ class RiderPermissionPromptService {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text(
-                'To receive and fulfill delivery orders across Bale, Balera Rider needs:',
+              Text(
+                tr('permIntro'),
                 style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.4),
               ),
               const SizedBox(height: 16),
               _buildFeatureRow(
                 Icons.location_on_rounded,
-                'Background & Live GPS Location',
-                'Enables customers and admin dispatchers to match you with nearby pickups and track delivery navigation.',
+                tr('permLoc'),
+                tr('permLocWhy'),
               ),
               const SizedBox(height: 12),
               _buildFeatureRow(
                 Icons.notifications_active_rounded,
-                'Order & Dispatch Notifications',
-                'Immediate alert banners when new customer delivery orders are available for pickup.',
+                tr('permNotif'),
+                tr('permNotifWhy'),
               ),
               const SizedBox(height: 24),
               SizedBox(
@@ -95,8 +100,8 @@ class RiderPermissionPromptService {
                     elevation: 0,
                   ),
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text(
-                    'Allow in Settings',
+                  child: Text(
+                    tr('allow'),
                     style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -105,13 +110,15 @@ class RiderPermissionPromptService {
               Center(
                 child: TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text(
-                    'Dismiss',
+                  child: Text(
+                    tr('notNow'),
                     style: TextStyle(color: AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w500),
                   ),
                 ),
               ),
             ],
+          ),
+          ),
           ),
         ),
       );
@@ -120,13 +127,16 @@ class RiderPermissionPromptService {
       await prefs.setBool(_promptedKey, true);
 
       if (proceed == true) {
-        // 1. Request in-app location permission
+        // Ask with the normal Android pop-up. Only if location was blocked before ("don't ask
+        // again") is the rider sent to the phone Settings to turn it on.
         LocationPermission permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) {
           permission = await Geolocator.requestPermission();
         }
-        // 2. Open Settings directly so rider can toggle Location & Notifications
-        await Geolocator.openAppSettings();
+        if (permission == LocationPermission.deniedForever) {
+          await Geolocator.openAppSettings();
+        }
+        // Notification permission is asked by the push notification service
       }
     } catch (_) {}
   }

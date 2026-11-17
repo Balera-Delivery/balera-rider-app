@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import '../constants/app_colors.dart';
@@ -12,6 +14,8 @@ class RouteMapWidget extends StatefulWidget {
   final double? destinationLng;
   final double? riderLat;
   final double? riderLng;
+  /// Space below the zoom / center buttons (so a bottom card does not cover them)
+  final double controlsBottom;
 
   const RouteMapWidget({
     super.key,
@@ -23,6 +27,7 @@ class RouteMapWidget extends StatefulWidget {
     this.destinationLng,
     this.riderLat,
     this.riderLng,
+    this.controlsBottom = 120,
   });
 
   @override
@@ -35,10 +40,42 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
   // Default coordinate: Bale Robe, Ethiopia
   static const ll.LatLng _defaultCenter = ll.LatLng(7.0083, 39.9833);
 
+  // The rider's real position from this phone's GPS (null until known / not allowed)
+  ll.LatLng? _myPosition;
+  StreamSubscription<Position>? _gpsSub;
+
+  ll.LatLng? get _riderPoint => (widget.riderLat != null && widget.riderLng != null)
+      ? ll.LatLng(widget.riderLat!, widget.riderLng!)
+      : _myPosition;
+
   @override
   void initState() {
     super.initState();
     _mapController = MapController();
+    _startGps();
+  }
+
+  Future<void> _startGps() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return;
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null && mounted) setState(() => _myPosition = ll.LatLng(last.latitude, last.longitude));
+      _gpsSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 15),
+      ).listen((p) {
+        if (mounted) setState(() => _myPosition = ll.LatLng(p.latitude, p.longitude));
+      }, onError: (_) {});
+    } catch (_) {
+      // No GPS: the map shows the pickup and drop-off only
+    }
+  }
+
+  @override
+  void dispose() {
+    _gpsSub?.cancel();
+    super.dispose();
   }
 
   @override
@@ -51,9 +88,8 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
   }
 
   void _reCenterMap() {
-    final target = (widget.riderLat != null && widget.riderLng != null)
-        ? ll.LatLng(widget.riderLat!, widget.riderLng!)
-        : ((widget.pickupLat != null && widget.pickupLng != null)
+    final target = _riderPoint ??
+        ((widget.pickupLat != null && widget.pickupLng != null)
             ? ll.LatLng(widget.pickupLat!, widget.pickupLng!)
             : _defaultCenter);
     _mapController.move(target, 15.0);
@@ -98,12 +134,9 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
       );
     }
 
-    // 3. Live Rider Marker
-    final riderPos = (widget.riderLat != null && widget.riderLng != null)
-        ? ll.LatLng(widget.riderLat!, widget.riderLng!)
-        : (widget.pickupLat != null && widget.pickupLng != null
-            ? ll.LatLng(widget.pickupLat! + 0.002, widget.pickupLng! + 0.002)
-            : _defaultCenter);
+    // 3. Live Rider Marker: only at the real GPS position (never a guessed one)
+    final riderPos = _riderPoint;
+    if (riderPos == null) return markers;
 
     markers.add(
       Marker(
@@ -116,7 +149,7 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
             color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.4),
+                color: AppColors.primary.withValues(alpha: 0.4),
                 blurRadius: 8,
                 spreadRadius: 3,
               ),
@@ -139,8 +172,8 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
     if (widget.pickupLat != null && widget.pickupLng != null) {
       points.add(ll.LatLng(widget.pickupLat!, widget.pickupLng!));
     }
-    if (widget.riderLat != null && widget.riderLng != null) {
-      points.add(ll.LatLng(widget.riderLat!, widget.riderLng!));
+    if (_riderPoint != null) {
+      points.add(_riderPoint!);
     }
     if (widget.destinationLat != null && widget.destinationLng != null) {
       points.add(ll.LatLng(widget.destinationLat!, widget.destinationLng!));
@@ -161,9 +194,8 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final initialCenter = (widget.riderLat != null && widget.riderLng != null)
-        ? ll.LatLng(widget.riderLat!, widget.riderLng!)
-        : ((widget.pickupLat != null && widget.pickupLng != null)
+    final initialCenter = _riderPoint ??
+        ((widget.pickupLat != null && widget.pickupLng != null)
             ? ll.LatLng(widget.pickupLat!, widget.pickupLng!)
             : _defaultCenter);
 
@@ -203,7 +235,7 @@ class _RouteMapWidgetState extends State<RouteMapWidget> {
         // Floating Controls (Zoom in, Zoom out, Re-center)
         Positioned(
           right: 14,
-          bottom: 120,
+          bottom: widget.controlsBottom,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

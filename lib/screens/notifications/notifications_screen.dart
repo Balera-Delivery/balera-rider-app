@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_colors.dart';
-import '../../constants/app_styles.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/notification_model.dart';
 import '../../services/delivery_service.dart';
+import '../../widgets/rider_top_bar.dart';
 import '../delivery/delivery_details_screen.dart';
 
+/// Alerts: the rider's notifications. Tap one to read it in full and open its order.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -14,20 +15,18 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final DeliveryService _deliveryService = DeliveryService();
-  bool _notificationsEnabled = true;
+  final DeliveryService _service = DeliveryService();
 
   @override
   void initState() {
     super.initState();
-    _loadNotificationSetting();
-    _deliveryService.addListener(_onUpdate);
-    _deliveryService.fetchNotifications().catchError((_) {});
+    _service.addListener(_onUpdate);
+    _service.fetchNotifications().catchError((_) {});
   }
 
   @override
   void dispose() {
-    _deliveryService.removeListener(_onUpdate);
+    _service.removeListener(_onUpdate);
     super.dispose();
   }
 
@@ -35,79 +34,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadNotificationSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) {
-      setState(() {
-        _notificationsEnabled = prefs.getBool('rider_notifications_enabled') ?? true;
-      });
-    }
-  }
-
-  Future<void> _toggleNotifications(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('rider_notifications_enabled', value);
-    if (mounted) {
-      setState(() => _notificationsEnabled = value);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(value ? 'Notification alerts turned ON' : 'Notification alerts muted (turned OFF)'),
-          backgroundColor: value ? AppColors.success : AppColors.textSecondary,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  void _confirmClearAll() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Clear All Notifications?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-        content: const Text(
-          'Are you sure you want to delete all notifications? This action cannot be undone.',
-          style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _deliveryService.clearAllNotifications();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('All notifications cleared'), backgroundColor: AppColors.danger),
-              );
-            },
-            child: const Text('Delete All', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  IconData _getIconForType(NotificationType type) {
-    switch (type) {
+  IconData _icon(NotificationType t) {
+    switch (t) {
       case NotificationType.assignment:
         return Icons.local_shipping_rounded;
       case NotificationType.statusUpdate:
         return Icons.check_circle_outline_rounded;
       case NotificationType.payout:
-        return Icons.account_balance_wallet_outlined;
+        return Icons.info_outline_rounded;
       case NotificationType.announcement:
         return Icons.campaign_rounded;
     }
   }
 
-  Color _getColorForType(NotificationType type) {
-    switch (type) {
+  Color _color(NotificationType t) {
+    switch (t) {
       case NotificationType.assignment:
         return AppColors.primary;
       case NotificationType.statusUpdate:
@@ -119,271 +60,267 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final notifications = _deliveryService.notifications;
+  Future<void> _openOrder(NotificationItem n) async {
+    final id = n.relatedDeliveryId;
+    if (id == null) return;
+    final order = _service.getDeliveryById(id) ?? await _service.fetchDeliveryDetails(id);
+    if (order != null && mounted) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => DeliveryDetailsScreen(order: order)));
+    }
+  }
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Notifications',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded, color: AppColors.textPrimary),
-            onSelected: (val) {
-              if (val == 'mark_read') {
-                _deliveryService.markAllNotificationsAsRead();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('All notifications marked as read'), duration: Duration(seconds: 1)),
-                );
-              } else if (val == 'clear_all') {
-                _confirmClearAll();
-              }
-            },
-            itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'mark_read',
-                child: Row(
-                  children: [
-                    Icon(Icons.done_all_rounded, size: 18, color: AppColors.primary),
-                    SizedBox(width: 8),
-                    Text('Mark all read'),
-                  ],
+  /// Read the full notification
+  void _show(NotificationItem n) {
+    _service.markNotificationAsRead(n.id);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
                 ),
               ),
-              const PopupMenuItem(
-                value: 'clear_all',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete_sweep_rounded, size: 18, color: AppColors.danger),
-                    SizedBox(width: 8),
-                    Text('Clear all notifications', style: TextStyle(color: AppColors.danger)),
-                  ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _color(n.type).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(_icon(n.type), color: _color(n.type)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(n.title,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(n.message,
+                      style: const TextStyle(fontSize: 15, color: AppColors.textPrimary, height: 1.45)),
                 ),
+              ),
+              const SizedBox(height: 8),
+              Text(n.timestamp, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: Text(tr('close')),
+                    ),
+                  ),
+                  if (n.relatedDeliveryId != null) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openOrder(n);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        child: Text(tr('openOrder'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmClearAll() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('${tr('clearAll')}?', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger, foregroundColor: Colors.white),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _service.clearAllNotifications();
+            },
+            child: Text(tr('clearAll')),
+          ),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _service.notifications;
+    final canPop = Navigator.of(context).canPop();
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
       body: Column(
         children: [
-          // Top Notification Toggle Switch Card
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            color: Colors.white,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      _notificationsEnabled ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
-                      size: 20,
-                      color: _notificationsEnabled ? AppColors.primary : AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Notification Alerts',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                        ),
-                        Text(
-                          _notificationsEnabled ? 'Active (Sound & Alerts enabled)' : 'Muted (Notifications paused)',
-                          style: TextStyle(fontSize: 11, color: _notificationsEnabled ? AppColors.successDark : AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ],
+          Stack(
+            children: [
+              RiderTopBar(title: tr('notifications'), showBell: false),
+              if (canPop)
+                Positioned(
+                  left: 4,
+                  top: MediaQuery.of(context).padding.top + 4,
+                  child: IconButton(
+                    tooltip: tr('close'),
+                    icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
                 ),
-                Switch(
-                  value: _notificationsEnabled,
-                  activeColor: AppColors.primary,
-                  onChanged: _toggleNotifications,
-                ),
-              ],
-            ),
+            ],
           ),
-          const Divider(height: 1, color: AppColors.divider),
-
+          if (list.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: _service.markAllNotificationsAsRead,
+                      icon: const Icon(Icons.done_all_rounded, size: 18),
+                      label: Text(tr('markAllRead'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: _confirmClearAll,
+                      icon: const Icon(Icons.delete_sweep_rounded, size: 18, color: AppColors.danger),
+                      label: Text(tr('clearAll'),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.danger)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () async {
-                await _deliveryService.fetchNotifications();
-              },
-              child: notifications.isEmpty
+              onRefresh: _service.fetchNotifications,
+              child: list.isEmpty
                   ? ListView(
                       children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.45,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: const [
-                                Icon(Icons.notifications_off_outlined, size: 64, color: AppColors.textMuted),
-                                SizedBox(height: 12),
-                                Text(
-                                  'No notifications yet',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
+                        const SizedBox(height: 90),
+                        const Icon(Icons.notifications_off_outlined, size: 60, color: AppColors.textMuted),
+                        const SizedBox(height: 12),
+                        Center(
+                          child: Text(tr('noNotifications'),
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
                         ),
                       ],
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: notifications.length,
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      itemCount: list.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final notif = notifications[index];
-                        final iconColor = _getColorForType(notif.type);
-
+                      itemBuilder: (context, i) {
+                        final n = list[i];
+                        final color = _color(n.type);
                         return Dismissible(
-                          key: Key('notif_${notif.id}'),
+                          key: Key('notif_${n.id}'),
                           direction: DismissDirection.endToStart,
                           background: Container(
                             alignment: Alignment.centerRight,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
-                            decoration: BoxDecoration(
-                              color: AppColors.danger,
-                              borderRadius: AppStyles.radiusLarge,
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                                SizedBox(width: 8),
-                                Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
-                              ],
-                            ),
+                            decoration: BoxDecoration(color: AppColors.danger, borderRadius: BorderRadius.circular(16)),
+                            child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
                           ),
-                          onDismissed: (_) {
-                            _deliveryService.deleteNotification(notif.id);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text('Notification deleted'),
-                                duration: const Duration(seconds: 1),
-                                action: SnackBarAction(
-                                  label: 'OK',
-                                  onPressed: () {},
-                                ),
-                              ),
-                            );
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: notif.isRead ? Colors.white : const Color(0xFFF0F7FF),
-                              borderRadius: AppStyles.radiusLarge,
-                              border: Border.all(
-                                color: notif.isRead ? AppColors.border : AppColors.primary.withValues(alpha: 0.3),
-                              ),
-                              boxShadow: AppStyles.cardShadow,
+                          onDismissed: (_) => _service.deleteNotification(n.id),
+                          child: Material(
+                            color: n.isRead ? Colors.white : const Color(0xFFF0F7FF),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(color: n.isRead ? AppColors.border : AppColors.primary.withValues(alpha: 0.3)),
                             ),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: AppStyles.radiusLarge,
-                                onTap: () {
-                                  _deliveryService.markNotificationAsRead(notif.id);
-                                  if (notif.relatedDeliveryId != null) {
-                                    final order = _deliveryService.getDeliveryById(notif.relatedDeliveryId!);
-                                    if (order != null) {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => DeliveryDetailsScreen(order: order),
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14.0),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(9),
-                                        decoration: BoxDecoration(
-                                          color: iconColor.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Icon(_getIconForType(notif.type), color: iconColor, size: 20),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => _show(n),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(9),
+                                      decoration: BoxDecoration(
+                                        color: color.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    notif.title,
-                                                    style: TextStyle(
-                                                      fontSize: 14,
-                                                      fontWeight: notif.isRead ? FontWeight.w600 : FontWeight.w800,
-                                                      color: AppColors.textPrimary,
-                                                    ),
+                                      child: Icon(_icon(n.type), color: color, size: 20),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  n.title,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w800,
+                                                    color: AppColors.textPrimary,
                                                   ),
                                                 ),
-                                                if (!notif.isRead)
-                                                  Container(
-                                                    width: 8,
-                                                    height: 8,
-                                                    decoration: const BoxDecoration(
-                                                      color: AppColors.primary,
-                                                      shape: BoxShape.circle,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              notif.message,
-                                              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.3),
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                              children: [
-                                                Text(
-                                                  notif.timestamp,
-                                                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                              ),
+                                              if (!n.isRead)
+                                                Container(
+                                                  width: 8,
+                                                  height: 8,
+                                                  decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
                                                 ),
-                                                InkWell(
-                                                  onTap: () => _deliveryService.deleteNotification(notif.id),
-                                                  child: const Padding(
-                                                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                                    child: Icon(Icons.close_rounded, size: 16, color: AppColors.textMuted),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(n.message,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.3)),
+                                          const SizedBox(height: 5),
+                                          Text(n.timestamp, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

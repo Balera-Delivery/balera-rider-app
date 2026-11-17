@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">#FFFFFF</color>
+    <!-- Accent color of push notifications (brand blue, AppColors.primary) -->
+    <color name="notification_color">#0047BA</color>
+</resources>

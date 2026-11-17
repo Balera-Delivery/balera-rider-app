@@ -1,4 +1,6 @@
+import '../../l10n/app_strings.dart';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../constants/app_colors.dart';
@@ -75,7 +77,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final phone = _phoneController.text.trim();
     if (phone.isEmpty || phone.length < 9) {
       setState(() {
-        _errorMessage = 'Please enter a valid phone number (e.g. +251 911 000 001).';
+        _errorMessage = tr('badPhone');
       });
       return;
     }
@@ -140,8 +142,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
         _startCountdown();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('A fresh verification code has been sent!'),
+          SnackBar(
+            content: Text(tr('codeSent')),
             backgroundColor: AppColors.success,
           ),
         );
@@ -163,21 +165,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     if (code.length < 6) {
       setState(() {
-        _errorMessage = 'Please enter the complete 6-digit verification code.';
+        _errorMessage = tr('enter6code');
       });
       return;
     }
 
     if (newPass.length < 6) {
       setState(() {
-        _errorMessage = 'Password must be at least 6 characters.';
+        _errorMessage = tr('passwordShort');
       });
       return;
     }
 
     if (newPass != confirmPass) {
       setState(() {
-        _errorMessage = 'New password and confirm password do not match.';
+        _errorMessage = tr('passwordsDontMatch');
       });
       return;
     }
@@ -203,21 +205,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
+            title: Row(
               children: [
                 Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
                 SizedBox(width: 10),
-                Text('Password Restored!', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+                Text(tr('pwReset'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
               ],
             ),
             content: Text(
               res['message']?.toString() ??
-                  'Your password has been successfully reset. You can now log in with your new password.',
+                  tr('pwResetHint'),
               style: const TextStyle(fontSize: 14, color: AppColors.textSecondary, height: 1.4),
             ),
             actions: [
               CustomButton(
-                text: 'Log In Now',
+                text: tr('loginNow'),
                 onPressed: () {
                   Navigator.pop(ctx); // Close dialog
                   Navigator.pop(context, _phoneController.text.trim()); // Return to login with phone
@@ -248,8 +250,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Restore Password',
+        title: Text(
+          tr('resetTitle'),
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
         ),
         centerTitle: true,
@@ -280,7 +282,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
               Center(
                 child: Text(
-                  _step == 1 ? 'Forgot Your Password?' : 'Enter OTP & Set New Password',
+                  _step == 1 ? tr('forgotTitle') : tr('newPwTitle'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 22,
@@ -293,7 +295,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               Center(
                 child: Text(
                   _step == 1
-                      ? 'Enter your registered rider phone number to receive a 6-digit SMS verification code.'
+                      ? tr('forgotHint')
                       : 'We sent a 6-digit verification code to ${_phoneController.text.trim()}.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 14, color: AppColors.textSecondary, height: 1.4),
@@ -327,8 +329,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
               if (_step == 1) ...[
                 // Phone Number input
-                const Text(
-                  'Phone Number',
+                Text(
+                  tr('phoneNumber'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 6),
@@ -354,14 +356,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 const SizedBox(height: 28),
 
                 CustomButton(
-                  text: 'Send Verification Code',
+                  text: tr('sendCode'),
                   isLoading: _isLoading,
                   backgroundColor: AppColors.primary,
                   onPressed: _isLoading ? null : _handleSendOtp,
                 ),
               ] else ...[
                 // Dev OTP helper banner
-                if (_devOtp != null)
+                if (kDebugMode && _devOtp != null)
                   Container(
                     margin: const EdgeInsets.only(bottom: 18),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -394,8 +396,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               _otpControllers[i].text = digits[i];
                             }
                           },
-                          child: const Text(
-                            'Auto-Fill',
+                          child: Text(
+                            tr('autoFill'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -409,8 +411,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   ),
 
                 // OTP digits input
-                const Text(
-                  'Verification Code (OTP)',
+                Text(
+                  tr('code'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 10),
@@ -469,7 +471,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           _step = 1;
                         });
                       },
-                      child: const Text('Change Phone Number', style: TextStyle(fontSize: 12)),
+                      child: Text(tr('changePhone'), style: TextStyle(fontSize: 12)),
                     ),
                     _resendCountdown > 0
                         ? Text(
@@ -478,8 +480,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           )
                         : TextButton(
                             onPressed: _isResending ? null : _handleResendOtp,
-                            child: const Text(
-                              'Resend Code',
+                            child: Text(
+                              tr('resend'),
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
@@ -492,31 +494,31 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 const SizedBox(height: 16),
 
                 // New Password Input
-                const Text(
-                  'New Password',
+                Text(
+                  tr('newPassword'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 6),
                 PasswordInputField(
                   controller: _newPasswordController,
-                  hintText: 'Enter new password (min. 6 chars)',
+                  hintText: tr('newPwHint'),
                 ),
                 const SizedBox(height: 14),
 
                 // Confirm Password Input
-                const Text(
-                  'Confirm New Password',
+                Text(
+                  tr('confirmPassword'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 6),
                 PasswordInputField(
                   controller: _confirmPasswordController,
-                  hintText: 'Re-enter your new password',
+                  hintText: tr('confirmPwHint'),
                 ),
                 const SizedBox(height: 28),
 
                 CustomButton(
-                  text: 'Reset Password & Restore Access',
+                  text: tr('resetBtn'),
                   isLoading: _isLoading,
                   backgroundColor: AppColors.primary,
                   onPressed: _isLoading ? null : _handleResetPassword,

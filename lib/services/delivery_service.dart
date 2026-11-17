@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:geolocator/geolocator.dart';
 import '../constants/api_constants.dart';
 import '../models/delivery_order.dart';
 import '../models/rider_profile.dart';
@@ -14,6 +16,17 @@ class DeliveryService extends ChangeNotifier {
   }
 
   final ApiClient _apiClient = ApiClient();
+
+  // Screens start loading data while Flutter is still drawing them; telling listeners at that
+  // moment crashes the frame ("setState() called during build"), so wait until the frame ends.
+  void _notify() {
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks || phase == SchedulerPhase.midFrameMicrotasks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
+    } else {
+      notifyListeners();
+    }
+  }
 
   late RiderProfile _riderProfile;
   final List<DeliveryOrder> _deliveries = [];
@@ -62,21 +75,18 @@ class DeliveryService extends ChangeNotifier {
   DeliveryOrder? get currentDelivery => _currentActiveDelivery ?? (activeDeliveries.isNotEmpty ? activeDeliveries.first : null);
 
   void _initDefaults() {
-    _riderProfile = RiderProfile(
-      id: 'RDR-001',
-      fullName: 'Balerra Rider',
-      phoneNumber: '+251 911 000 000',
-      email: 'rider@balera.com',
-      vehicleType: 'TVS Apache RTR',
-      plateNumber: 'AA-3-4921',
-      rating: 4.9,
-      isOnline: true,
-      todayAssigned: 0,
-      todayCompleted: 0,
-      todayEarnings: 0.0,
-      totalDeliveries: 0,
-      totalEarnings: 0.0,
-    );
+    // Empty until the real profile loads from the server
+    _riderProfile = RiderProfile.empty();
+  }
+
+  /// Clears the previous rider's data (call on logout so the next rider never sees it)
+  void reset() {
+    _initDefaults();
+    _deliveries.clear();
+    _historyDeliveries.clear();
+    _notifications.clear();
+    _currentActiveDelivery = null;
+    _notify();
   }
 
   // Refreshes all core datasets when user logs in or pulls to refresh
@@ -93,7 +103,7 @@ class DeliveryService extends ChangeNotifier {
   // 1. Rider Profile (GET /api/v1/rider/profile)
   Future<void> fetchProfile() async {
     _isLoadingProfile = true;
-    notifyListeners();
+    _notify();
     try {
       final data = await _apiClient.get(ApiConstants.riderProfile);
       if (data is Map<String, dynamic>) {
@@ -103,7 +113,7 @@ class DeliveryService extends ChangeNotifier {
       // Keep existing profile on network failure
     } finally {
       _isLoadingProfile = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -118,15 +128,12 @@ class DeliveryService extends ChangeNotifier {
       final payload = {
         'fullName': fullName.trim(),
         'phoneNumber': phoneNumber.trim(),
-        'vehicleInfo': '$vehicleType Plate $plateNumber',
+        'vehicleInfo': plateNumber.trim().isNotEmpty ? '${vehicleType.trim()} Plate ${plateNumber.trim()}' : vehicleType.trim(),
       };
-      final data = await _apiClient.put(ApiConstants.riderProfile, body: payload);
-      if (data is Map<String, dynamic>) {
-        _riderProfile = RiderProfile.fromJson(data);
-        notifyListeners();
-        return true;
-      }
-      return false;
+      await _apiClient.put(ApiConstants.riderProfile, body: payload);
+      // Reload so the work numbers (today / totals) stay correct
+      await fetchProfile();
+      return true;
     } catch (e) {
       rethrow;
     }
@@ -136,7 +143,7 @@ class DeliveryService extends ChangeNotifier {
   Future<void> toggleOnlineStatus(bool online) async {
     final prev = _riderProfile.isOnline;
     _riderProfile.isOnline = online;
-    notifyListeners();
+    _notify();
 
     try {
       await _apiClient.put(
@@ -146,8 +153,30 @@ class DeliveryService extends ChangeNotifier {
     } catch (e) {
       // Revert if API call fails
       _riderProfile.isOnline = prev;
-      notifyListeners();
+      _notify();
       rethrow;
+    }
+  }
+
+  /// Sends the phone's REAL position (never a made-up one). Does nothing when location is
+  /// off or not allowed, so the map simply keeps the last real position.
+  Future<void> sendCurrentLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return;
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)),
+        );
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos == null) return;
+      await updateLocation(pos.latitude, pos.longitude, heading: pos.heading >= 0 ? pos.heading : null);
+    } catch (_) {
+      // GPS problems must never break the app
     }
   }
 
@@ -171,7 +200,7 @@ class DeliveryService extends ChangeNotifier {
   Future<void> fetchAssignedDeliveries({bool silent = false}) async {
     if (!silent) {
       _isLoadingDeliveries = true;
-      notifyListeners();
+      _notify();
     }
 
     try {
@@ -183,13 +212,12 @@ class DeliveryService extends ChangeNotifier {
             _deliveries.add(DeliveryOrder.fromJson(item));
           }
         }
-        _riderProfile.todayAssigned = _deliveries.length;
       }
     } catch (_) {
       // Keep existing cache if network drops
     } finally {
       _isLoadingDeliveries = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -202,7 +230,7 @@ class DeliveryService extends ChangeNotifier {
       } else {
         _currentActiveDelivery = null;
       }
-      notifyListeners();
+      _notify();
     } catch (_) {
       // Ignore active delivery load error
     }
@@ -259,7 +287,7 @@ class DeliveryService extends ChangeNotifier {
       if (_currentActiveDelivery != null && _currentActiveDelivery!.id == deliveryId) {
         _currentActiveDelivery!.status = newStatus;
       }
-      notifyListeners();
+      _notify();
 
       await fetchActiveDelivery();
       return true;
@@ -285,12 +313,8 @@ class DeliveryService extends ChangeNotifier {
         _currentActiveDelivery = null;
       }
 
-      _riderProfile.todayCompleted += 1;
-      _riderProfile.totalDeliveries += 1;
-
-      notifyListeners();
-      await fetchDeliveryHistory();
-      await fetchAssignedDeliveries();
+      _notify();
+      await Future.wait([fetchDeliveryHistory(), fetchAssignedDeliveries(), fetchProfile()]);
       return true;
     } catch (e) {
       rethrow;
@@ -314,12 +338,8 @@ class DeliveryService extends ChangeNotifier {
         _currentActiveDelivery = null;
       }
 
-      _riderProfile.todayCompleted += 1;
-      _riderProfile.totalDeliveries += 1;
-
-      notifyListeners();
-      await fetchDeliveryHistory();
-      await fetchAssignedDeliveries();
+      _notify();
+      await Future.wait([fetchDeliveryHistory(), fetchAssignedDeliveries(), fetchProfile()]);
       return true;
     } catch (e) {
       rethrow;
@@ -329,7 +349,7 @@ class DeliveryService extends ChangeNotifier {
   // 11. Fetch Delivery History (GET /api/v1/rider/history)
   Future<void> fetchDeliveryHistory({int page = 1, int limit = 20}) async {
     _isLoadingHistory = true;
-    notifyListeners();
+    _notify();
 
     try {
       final data = await _apiClient.get(
@@ -350,14 +370,14 @@ class DeliveryService extends ChangeNotifier {
       // Keep existing history
     } finally {
       _isLoadingHistory = false;
-      notifyListeners();
+      _notify();
     }
   }
 
   // 12. Fetch Notifications (GET /api/v1/rider/notifications)
   Future<void> fetchNotifications({int page = 1, int limit = 20}) async {
     _isLoadingNotifications = true;
-    notifyListeners();
+    _notify();
 
     try {
       final data = await _apiClient.get(
@@ -378,7 +398,7 @@ class DeliveryService extends ChangeNotifier {
       // Keep existing notifications
     } finally {
       _isLoadingNotifications = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -387,7 +407,7 @@ class DeliveryService extends ChangeNotifier {
     final index = _notifications.indexWhere((n) => n.id == id);
     if (index != -1) {
       _notifications[index].isRead = true;
-      notifyListeners();
+      _notify();
     }
 
     try {
@@ -400,7 +420,7 @@ class DeliveryService extends ChangeNotifier {
     for (var n in _notifications) {
       n.isRead = true;
     }
-    notifyListeners();
+    _notify();
 
     try {
       await _apiClient.put(ApiConstants.markAllNotificationsRead);
@@ -410,7 +430,7 @@ class DeliveryService extends ChangeNotifier {
   // 15. Delete Single Notification (DELETE /api/v1/notifications/{id})
   Future<void> deleteNotification(String id) async {
     _notifications.removeWhere((n) => n.id == id);
-    notifyListeners();
+    _notify();
     try {
       await _apiClient.delete(ApiConstants.deleteNotification(id));
     } catch (_) {}
@@ -419,7 +439,7 @@ class DeliveryService extends ChangeNotifier {
   // 16. Clear All Notifications (DELETE /api/v1/notifications)
   Future<void> clearAllNotifications() async {
     _notifications.clear();
-    notifyListeners();
+    _notify();
     try {
       await _apiClient.delete(ApiConstants.clearAllNotifications);
     } catch (_) {}
@@ -437,7 +457,7 @@ class DeliveryService extends ChangeNotifier {
         if (_currentActiveDelivery?.id == id) {
           _currentActiveDelivery = order;
         }
-        notifyListeners();
+        _notify();
         return order;
       }
     } catch (_) {}

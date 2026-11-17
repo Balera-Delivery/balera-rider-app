@@ -1,10 +1,10 @@
+import '../../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_styles.dart';
 import '../../models/delivery_order.dart';
-import '../../services/delivery_service.dart';
 import '../../widgets/custom_button.dart';
 import 'otp_verification_screen.dart';
 
@@ -32,8 +32,8 @@ class ArrivedLocationScreen extends StatelessWidget {
 
     if (cleanPhone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No registered customer phone number found for this order.'),
+        SnackBar(
+          content: Text(tr('noPhone')),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -72,8 +72,8 @@ class ArrivedLocationScreen extends StatelessWidget {
               color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Arrived at Location',
+        title: Text(
+          tr('arrivedTitle'),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -142,8 +142,8 @@ class ArrivedLocationScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Please inform the customer\nand proceed with delivery.',
+              Text(
+                tr('arrivedHint2'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -167,7 +167,7 @@ class ArrivedLocationScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      order.id,
+                      order.displayId,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -186,8 +186,8 @@ class ArrivedLocationScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Drop-off',
+                              Text(
+                                tr('dropOff'),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
@@ -219,8 +219,8 @@ class ArrivedLocationScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Recipient / Customer',
+                              Text(
+                                tr('recipient'),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
@@ -267,11 +267,11 @@ class ArrivedLocationScreen extends StatelessWidget {
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
-                              children: const [
+                              children: [
                                 Icon(Icons.phone_rounded, color: Colors.white, size: 16),
                                 SizedBox(width: 6),
                                 Text(
-                                  'Call',
+                                  tr('call'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
@@ -292,17 +292,10 @@ class ArrivedLocationScreen extends StatelessWidget {
 
               // Action Buttons
               CustomButton(
-                text: 'Verify Delivery (Scan QR / OTP)',
+                text: tr('finishDelivery'),
                 backgroundColor: AppColors.primary,
                 onPressed: () async {
-                  try {
-                    await DeliveryService().updateDeliveryStatus(
-                      order.id,
-                      DeliveryStatus.delivered,
-                      notes: 'Rider arrived at destination dropoff',
-                    );
-                  } catch (_) {}
-
+                  // The order is already marked "arrived" on the previous screen
                   if (context.mounted) {
                     Navigator.push(
                       context,

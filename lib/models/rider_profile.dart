@@ -13,6 +13,8 @@ class RiderProfile {
   double todayEarnings;
   int totalDeliveries;
   double totalEarnings;
+  double amountOwed; // earned but not paid out yet
+  String supportPhone; // set by the admin (Settings → Contact Phone Number)
   String profileImageUrl;
 
   RiderProfile({
@@ -30,31 +32,50 @@ class RiderProfile {
     required this.todayEarnings,
     required this.totalDeliveries,
     required this.totalEarnings,
+    this.amountOwed = 0,
+    this.supportPhone = '',
     this.profileImageUrl = '',
   });
 
+  /// Shown only until the real profile loads (no invented name, phone or vehicle).
+  factory RiderProfile.empty() => RiderProfile(
+        id: '',
+        fullName: '',
+        phoneNumber: '',
+        email: '',
+        vehicleType: '',
+        plateNumber: '',
+        rating: 0,
+        isOnline: false,
+        todayAssigned: 0,
+        todayCompleted: 0,
+        todayEarnings: 0,
+        totalDeliveries: 0,
+        totalEarnings: 0,
+      );
+
   factory RiderProfile.fromJson(Map<String, dynamic> json) {
-    final vehicleInfo = json['vehicleInfo']?.toString() ?? 'TVS Motorcycle';
-    // Attempt parsing vehicle and plate if combined (e.g. "TVS Motorcycle Plate AA-2-4592")
+    final vehicleInfo = json['vehicleInfo']?.toString().trim() ?? '';
+    // Vehicle and plate are saved together, e.g. "TVS Motorcycle Plate AA-2-4592"
     String vType = vehicleInfo;
-    String pNumber = 'AA-2-4592';
-    if (vehicleInfo.contains('Plate')) {
-      final parts = vehicleInfo.split('Plate');
+    String pNumber = '';
+    if (vehicleInfo.contains(' Plate ')) {
+      final parts = vehicleInfo.split(' Plate ');
       vType = parts[0].trim();
-      pNumber = parts.length > 1 ? parts[1].trim() : 'AA-2-4592';
+      pNumber = parts.length > 1 ? parts[1].trim() : '';
     }
 
     final availability = json['availabilityStatus']?.toString().toUpperCase();
     final bool online = availability == 'ONLINE';
 
     return RiderProfile(
-      id: json['id']?.toString() ?? 'RDR-001',
-      fullName: json['fullName']?.toString() ?? 'Balerra Rider',
-      phoneNumber: json['phoneNumber']?.toString() ?? '+251 911 000 000',
-      email: json['email']?.toString() ?? 'rider@balera.com',
-      vehicleType: vType.isNotEmpty ? vType : 'Motorcycle',
+      id: json['id']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? '',
+      phoneNumber: json['phoneNumber']?.toString() ?? '',
+      email: json['email']?.toString() ?? '',
+      vehicleType: vType,
       plateNumber: pNumber,
-      rating: 4.9,
+      rating: 0,
       isOnline: online,
       accountStatus: json['accountStatus']?.toString() ?? 'ACTIVE',
       todayAssigned: (json['todayAssigned'] as num?)?.toInt() ?? 0,
@@ -62,6 +83,8 @@ class RiderProfile {
       todayEarnings: (json['todayEarnings'] as num?)?.toDouble() ?? 0.0,
       totalDeliveries: (json['totalDeliveries'] as num?)?.toInt() ?? 0,
       totalEarnings: (json['totalEarnings'] as num?)?.toDouble() ?? 0.0,
+      amountOwed: (json['amountOwed'] as num?)?.toDouble() ?? 0.0,
+      supportPhone: json['supportPhone']?.toString() ?? '',
       profileImageUrl: json['profileImageUrl']?.toString() ?? '',
     );
   }
@@ -72,7 +95,7 @@ class RiderProfile {
       'fullName': fullName,
       'phoneNumber': phoneNumber,
       'email': email,
-      'vehicleInfo': '$vehicleType Plate $plateNumber',
+      'vehicleInfo': plateNumber.isNotEmpty ? '$vehicleType Plate $plateNumber' : vehicleType,
       'availabilityStatus': isOnline ? 'ONLINE' : 'OFFLINE',
       'accountStatus': accountStatus,
     };

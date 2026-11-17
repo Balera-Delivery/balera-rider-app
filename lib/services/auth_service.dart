@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../constants/api_constants.dart';
 import '../models/rider_profile.dart';
+import 'push_notification_service.dart';
 import 'api_client.dart';
+import 'delivery_service.dart';
 
 class AuthService extends ChangeNotifier {
   static final AuthService _instance = AuthService._internal();
@@ -50,11 +52,21 @@ class AuthService extends ChangeNotifier {
       _isLoggedIn = false;
       notifyListeners();
       return false;
-    } catch (_) {
-      _isLoggedIn = false;
-      await _apiClient.clearToken();
+    } on ApiException catch (e) {
+      if (e.statusCode == 401 || e.statusCode == 403 || e.statusCode == 404) {
+        // The saved login is no longer valid
+        _isLoggedIn = false;
+        await _apiClient.clearToken();
+      } else {
+        // Server unreachable / weak signal: keep the rider signed in and retry later
+        _isLoggedIn = true;
+      }
       notifyListeners();
-      return false;
+      return _isLoggedIn;
+    } catch (_) {
+      _isLoggedIn = true; // network problem, keep the saved login
+      notifyListeners();
+      return true;
     }
   }
 
@@ -88,6 +100,8 @@ class AuthService extends ChangeNotifier {
         _isLoggedIn = true;
         _isLoading = false;
         notifyListeners();
+        // Receive new delivery assignments on this phone
+        PushNotificationService.registerDevice(this);
         return true;
       }
 
@@ -122,6 +136,12 @@ class AuthService extends ChangeNotifier {
       }
       if (vehicleInfo != null && vehicleInfo.trim().isNotEmpty) {
         payload['vehicleInfo'] = vehicleInfo.trim();
+      }
+      // Send this phone's push token with the application, so the rider gets the
+      // "Account Approved" notification (they can't log in before approval).
+      final fcmToken = await PushNotificationService.tokenForSignUp();
+      if (fcmToken != null && fcmToken.isNotEmpty) {
+        payload['fcmToken'] = fcmToken;
       }
 
       final response = await _apiClient.post(
@@ -224,6 +244,8 @@ class AuthService extends ChangeNotifier {
     await _apiClient.clearToken();
     _isLoggedIn = false;
     _rider = null;
+    // Forget the previous rider's orders, profile and alerts on this phone
+    DeliveryService().reset();
     notifyListeners();
   }
 }
