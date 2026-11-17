@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../constants/app_colors.dart';
+import '../../l10n/app_strings.dart';
 import '../../constants/app_styles.dart';
 import '../../models/delivery_order.dart';
 import '../../services/delivery_service.dart';
@@ -12,6 +13,7 @@ import 'navigation_screen.dart';
 import 'otp_verification_screen.dart';
 import 'pickup_confirmation_screen.dart';
 import 'on_the_way_screen.dart';
+import '../../services/support_contact.dart';
 
 class DeliveryDetailsScreen extends StatefulWidget {
   final DeliveryOrder order;
@@ -61,7 +63,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
     final cleanPhone = phone.replaceAll(RegExp(r'[^\d+]'), '');
     if (cleanPhone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No valid phone number to call.')),
+        SnackBar(content: Text(tr('noPhone'))),
       );
       return;
     }
@@ -99,6 +101,82 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
     }
   }
 
+  Widget _buildPickupStops(DeliveryOrder order) {
+    final stops = order.pickupStops;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.storefront_rounded, size: 18, color: Color(0xFF059669)),
+              const SizedBox(width: 8),
+              Text(
+                stops.length > 1 ? 'Pick up from ${stops.length} restaurants' : 'Pick up from',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              ),
+            ],
+          ),
+          for (var i = 0; i < stops.length; i++) ...[
+            const SizedBox(height: 12),
+            if (i > 0) const Divider(height: 1, color: AppColors.border),
+            if (i > 0) const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+                  child: Text('${i + 1}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF15803D))),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(stops[i].name,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                      if (stops[i].address.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(stops[i].address,
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        ),
+                      if (stops[i].items.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        for (final item in stops[i].items)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Text('• $item',
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (stops[i].phone.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Call ${stops[i].name}',
+                    onPressed: () => makePhoneCall(context, stops[i].phone),
+                    icon: const Icon(Icons.call_rounded, color: Color(0xFF059669)),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _showItemDetails(BuildContext context) {
     final order = _order;
     showDialog(
@@ -110,19 +188,21 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Description:', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(tr('description'), style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text(order.itemDescription, style: AppStyles.bodyMedium),
-            const SizedBox(height: 12),
-            const Text('Special Instructions:', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(order.specialInstructions, style: AppStyles.bodyMedium),
+            if (order.specialInstructions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(tr('note'), style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(order.specialInstructions, style: AppStyles.bodyMedium),
+            ],
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close', style: TextStyle(color: AppColors.primary)),
+            child: Text(tr('close'), style: TextStyle(color: AppColors.primary)),
           ),
         ],
       ),
@@ -188,8 +268,8 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                         ),
                       ],
                     ),
-                    child: const Text(
-                      'Track Package',
+                    child: Text(
+                      tr('orderDetails'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -277,6 +357,12 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                     _buildActionButtons(context),
                     const SizedBox(height: 16),
 
+                    // Every restaurant to pick up from, with its items (multi-restaurant orders)
+                    if (order.pickupStops.isNotEmpty) ...[
+                      _buildPickupStops(order),
+                      const SizedBox(height: 16),
+                    ],
+
                     // Item Category & Instructions Details
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -288,12 +374,12 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
                               Icon(Icons.inventory_2_outlined, size: 16, color: AppColors.primary),
                               SizedBox(width: 8),
                               Text(
-                                'Package & Handling Info',
+                                tr('orderInfo'),
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -306,7 +392,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('Item Type', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                              Text(tr('type'), style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                               Text(order.itemType, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
                             ],
                           ),
@@ -316,7 +402,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Instructions', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                                Text(tr('note'), style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
@@ -337,11 +423,11 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                     Center(
                       child: TextButton.icon(
                         icon: const Icon(Icons.headset_mic_rounded, size: 16, color: AppColors.primary),
-                        label: const Text(
-                          'Need Dispatch Assistance? (+251 911 000 000)',
+                        label: Text(
+                          tr('needHelp'),
                           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.primary),
                         ),
-                        onPressed: () => makePhoneCall(context, '+251911000000'),
+                        onPressed: () => SupportContact.call(context),
                       ),
                     ),
                   ],
@@ -380,23 +466,12 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
             children: [
               Row(
                 children: [
-                  const Text(
-                    'Delivery',
+                  Text(
+                    tr('customer'),
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
                       color: Color(0xFF64748B),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.star_rounded, size: 14, color: Color(0xFFF59E0B)),
-                  const SizedBox(width: 2),
-                  const Text(
-                    '4.8',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
                     ),
                   ),
                 ],
@@ -454,28 +529,28 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
     Color bg = const Color(0xFFDCFCE7);
     Color dot = const Color(0xFF16A34A);
     String title = 'Delivered to ${order.receiverName.isNotEmpty ? order.receiverName : order.customerName}';
-    String trailing = 'Signed for';
+    String trailing = tr('delivered');
 
     if (order.status == DeliveryStatus.assigned) {
       bg = const Color(0xFFFEF3C7);
       dot = const Color(0xFFD97706);
-      title = 'Assigned for Pickup';
+      title = tr('bannerNew');
       trailing = order.distance;
     } else if (order.status == DeliveryStatus.accepted || order.status == DeliveryStatus.arrivedAtPickup) {
       bg = const Color(0xFFEFF6FF);
       dot = const Color(0xFF2563EB);
-      title = 'Ready for Pickup';
-      trailing = order.eta;
+      title = tr('bannerReady');
+      trailing = order.distance;
     } else if (order.status == DeliveryStatus.pickedUp || order.status == DeliveryStatus.onTheWay) {
       bg = const Color(0xFFEFF6FF);
       dot = const Color(0xFF2563EB);
-      title = 'On the way to recipient';
-      trailing = 'In Transit';
+      title = tr('bannerOnWay');
+      trailing = tr('enRoute');
     } else if (order.status == DeliveryStatus.delivered || order.status == DeliveryStatus.arrivedAtLocation) {
       bg = const Color(0xFFDCFCE7);
       dot = const Color(0xFF16A34A);
-      title = 'Arrived at Drop-off';
-      trailing = 'OTP Required';
+      title = tr('bannerArrived');
+      trailing = tr('codeNeeded');
     }
 
     return Container(
@@ -539,8 +614,8 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Booking',
+                  Text(
+                    tr('order'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -597,8 +672,8 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'From',
+                              Text(
+                                tr('from'),
                                 style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
                               ),
                               const SizedBox(height: 2),
@@ -648,13 +723,13 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Order Cost',
-                                style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                              Text(
+                                tr('type'),
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'ETB ${order.paymentAmount.toStringAsFixed(2)}',
+                                order.pickupStops.isNotEmpty ? tr('food') : tr('package'),
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
@@ -669,8 +744,8 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Customer',
+                              Text(
+                                tr('customer'),
                                 style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
                               ),
                               const SizedBox(height: 2),
@@ -828,8 +903,8 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
-              child: const Text(
-                'Reject Order',
+              child: Text(
+                tr('reject'),
                 style: TextStyle(
                   color: AppColors.danger,
                   fontSize: 14.5,
@@ -847,8 +922,8 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
-              child: const Text(
-                'Accept Order',
+              child: Text(
+                tr('accept'),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 14.5,
@@ -861,7 +936,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
       );
     } else if (order.status == DeliveryStatus.completed) {
       return CustomButton(
-        text: 'Delivery Completed (Support Verified)',
+        text: tr('doneBySupport'),
         icon: Icons.check_circle_rounded,
         backgroundColor: AppColors.success,
         height: 50,
@@ -871,7 +946,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
       );
     } else if (order.status == DeliveryStatus.cancelled) {
       return CustomButton(
-        text: 'Delivery Cancelled by Support',
+        text: tr('cancelledBySupport'),
         icon: Icons.cancel_rounded,
         backgroundColor: AppColors.danger,
         height: 50,
@@ -882,7 +957,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
     } else if (order.status == DeliveryStatus.delivered ||
         order.status == DeliveryStatus.arrivedAtLocation) {
       return CustomButton(
-        text: 'Enter Customer OTP to Complete',
+        text: tr('enterCodeToFinish'),
         icon: Icons.pin_outlined,
         backgroundColor: AppColors.success,
         height: 50,
@@ -897,7 +972,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
       );
     } else if (order.status == DeliveryStatus.arrivedAtPickup) {
       return CustomButton(
-        text: 'Confirm Package Pickup',
+        text: tr('confirmPickup'),
         icon: Icons.inventory_2_outlined,
         backgroundColor: AppColors.primary,
         height: 50,
@@ -913,7 +988,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
     } else if (order.status == DeliveryStatus.pickedUp ||
         order.status == DeliveryStatus.onTheWay) {
       return CustomButton(
-        text: 'Continue to Customer Location',
+        text: tr('goToCustomer'),
         icon: Icons.navigation_rounded,
         backgroundColor: AppColors.primary,
         height: 50,
@@ -928,7 +1003,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
       );
     } else {
       return CustomButton(
-        text: 'Start Navigation to Pickup',
+        text: tr('goToPickup'),
         icon: Icons.navigation_rounded,
         backgroundColor: AppColors.primary,
         height: 50,
@@ -947,12 +1022,12 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
   void _handleAccept(BuildContext context) async {
     try {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Accepting delivery...'), duration: Duration(seconds: 1)),
+        SnackBar(content: Text(tr('accepting')), duration: Duration(seconds: 1)),
       );
       await DeliveryService().acceptDelivery(order.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Delivery assignment accepted! Head to pickup location.'), backgroundColor: AppColors.success),
+          SnackBar(content: Text(tr('acceptedGo')), backgroundColor: AppColors.success),
         );
         Navigator.pushReplacement(
           context,
@@ -969,12 +1044,12 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
   }
 
   void _showRejectDialog(BuildContext context) {
-    String selectedReason = 'Motorcycle maintenance';
+    String selectedReason = tr('r1');
     final reasons = [
-      'Motorcycle maintenance',
-      'Heavy traffic in pickup zone',
-      'Exceeded working shift hours',
-      'Other emergency',
+      tr('r1'),
+      tr('r2'),
+      tr('r3'),
+      tr('r4'),
     ];
 
     showDialog(
@@ -982,13 +1057,13 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Reject Assignment', style: AppStyles.headingMedium),
+          title: Text(tr('rejectTitle'), style: AppStyles.headingMedium),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Please select a reason for rejecting this order so dispatch can reassign it:',
+              Text(
+                tr('rejectWhy'),
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 12),
@@ -1007,7 +1082,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(tr('cancel')),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
@@ -1017,7 +1092,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                   await DeliveryService().rejectDelivery(order.id, reason: selectedReason);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Order rejected and returned to dispatch queue.')),
+                      SnackBar(content: Text(tr('rejected'))),
                     );
                     Navigator.pop(context);
                   }
@@ -1029,7 +1104,7 @@ class _DeliveryDetailsScreenState extends State<DeliveryDetailsScreen> {
                   }
                 }
               },
-              child: const Text('Confirm Reject', style: TextStyle(color: Colors.white)),
+              child: Text(tr('confirmReject'), style: TextStyle(color: Colors.white)),
             ),
           ],
         ),

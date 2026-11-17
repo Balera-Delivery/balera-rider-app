@@ -1,6 +1,8 @@
+import '../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
 import '../services/delivery_service.dart';
 import 'auth/login_screen.dart';
@@ -54,11 +56,11 @@ class _SplashScreenState extends State<SplashScreen> {
   int _currentPage = 0;
   bool _isLoggedIn = false;
 
-  final List<SplashPageItem> _pages = const [
+  final List<SplashPageItem> _pages = [
     SplashPageItem(
-      title: 'Fast & Smart Delivery',
+      title: tr('ob1t'),
       description:
-          'Send and receive packages anywhere across Bale quickly, reliably, and with complete peace of mind.',
+          tr('ob1d'),
       imagePath: 'assets/logo/balera_logo.png',
       isLogo: true,
       badges: [
@@ -93,9 +95,9 @@ class _SplashScreenState extends State<SplashScreen> {
       ],
     ),
     SplashPageItem(
-      title: 'Real-Time Tracking',
+      title: tr('ob2t'),
       description:
-          'Track your assigned rider live on the map from pickup to your doorstep with guaranteed prompt arrival.',
+          tr('ob2d'),
       imagePath: 'assets/images/rider_delivery.jpg',
       isLogo: false,
       badges: [
@@ -130,9 +132,9 @@ class _SplashScreenState extends State<SplashScreen> {
       ],
     ),
     SplashPageItem(
-      title: 'Secure OTP Handover',
+      title: tr('ob3t'),
       description:
-          'Direct rider communication and instant OTP verification for a 100% safe, verified doorstep delivery.',
+          tr('ob3d'),
       imagePath: 'assets/images/delivery_handover.jpg',
       isLogo: false,
       badges: [
@@ -174,6 +176,8 @@ class _SplashScreenState extends State<SplashScreen> {
     _checkInitialAuth();
   }
 
+  static const _onboardingSeenKey = 'rider_onboarding_seen_v1';
+
   Future<void> _checkInitialAuth() async {
     try {
       await AuthService().init();
@@ -184,6 +188,17 @@ class _SplashScreenState extends State<SplashScreen> {
     } catch (_) {
       _isLoggedIn = false;
     }
+    // The welcome pages are shown only the first time; after that open the app directly
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seen = prefs.getBool(_onboardingSeenKey) ?? false;
+      if ((seen || _isLoggedIn) && mounted) {
+        _finishSplash();
+        return;
+      }
+    } catch (_) {}
+    // First launch: now show the welcome pages
+    if (mounted) setState(() => _showOnboarding = true);
   }
 
   @override
@@ -192,8 +207,13 @@ class _SplashScreenState extends State<SplashScreen> {
     super.dispose();
   }
 
+  bool _hasLeft = false; // open the next screen only once
+  bool _showOnboarding = false; // false while checking the saved login (shows only the logo)
+
   void _finishSplash() {
-    if (!mounted) return;
+    if (!mounted || _hasLeft) return;
+    _hasLeft = true;
+    SharedPreferences.getInstance().then((p) => p.setBool(_onboardingSeenKey, true)).catchError((_) => false);
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
@@ -220,6 +240,18 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_showOnboarding) {
+      // Checking the saved login: show just the logo (no flash of the welcome pages)
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: Image.asset('assets/logo/balera_logo.png', width: 132, height: 132),
+          ),
+        ),
+      );
+    }
     final size = MediaQuery.of(context).size;
     final isShortScreen = size.height < 700;
 
@@ -331,7 +363,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
                     // Afaan Oromoo Subtitle Slogan
                     Text(
-                      'Baale Irraa, Sirnaan Geessina.',
+                      'Balee Irraa, Sirnaan Geessina.',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -409,7 +441,7 @@ class _SplashScreenState extends State<SplashScreen> {
                                     child: item.isLogo
                                         ? Container(
                                             color: Colors.white,
-                                            padding: const EdgeInsets.all(22.0),
+                                            padding: const EdgeInsets.all(46.0),
                                             child: Image.asset(
                                               item.imagePath,
                                               fit: BoxFit.contain,
@@ -564,7 +596,7 @@ class _SplashScreenState extends State<SplashScreen> {
                               ),
                             ),
                             child: Text(
-                              'Skip',
+                              tr('skip'),
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
@@ -703,7 +735,7 @@ class _SplashScreenState extends State<SplashScreen> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
-                                    'Get Started',
+                                    tr('getStarted'),
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,

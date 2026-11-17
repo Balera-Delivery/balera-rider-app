@@ -46,3 +46,6 @@ android/.gradle/
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Firebase config (kept out of git)
+android/app/google-services.json

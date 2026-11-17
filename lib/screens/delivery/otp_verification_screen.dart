@@ -1,3 +1,4 @@
+import '../../l10n/app_strings.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../../models/delivery_order.dart';
 import '../../services/delivery_service.dart';
 import '../../widgets/custom_button.dart';
 import 'delivery_completed_screen.dart';
+import '../../services/support_contact.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final DeliveryOrder order;
@@ -49,12 +51,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       torchEnabled: false,
     );
 
-    // Default prefill order's OTP digits if available
-    final digits = widget.order.otpCode.split('');
-    for (int i = 0; i < 6 && i < digits.length; i++) {
-      _otpControllers[i].text = digits[i];
-    }
-
+    // The rider types the code the customer gives (it is never pre-filled)
     _startStatusPolling();
   }
 
@@ -84,8 +81,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         } else if (updatedOrder.status == DeliveryStatus.cancelled) {
           _statusCheckTimer?.cancel();
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Order was cancelled by Bale Support/Admin.'),
+            SnackBar(
+              content: Text(tr('orderCancelled')),
               backgroundColor: AppColors.danger,
               duration: Duration(seconds: 3),
             ),
@@ -153,7 +150,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           _navigateToCompleted();
         } else {
           setState(() {
-            _errorMessage = 'Invalid QR code. Please scan the customer’s active delivery QR.';
+            _errorMessage = tr('badQr');
           });
         }
       }
@@ -172,7 +169,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     final otp = _enteredOtp;
     if (otp.length < 6) {
       setState(() {
-        _errorMessage = 'Please enter the complete 6-digit OTP code.';
+        _errorMessage = tr('enter6');
       });
       return;
     }
@@ -190,7 +187,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           _navigateToCompleted();
         } else {
           setState(() {
-            _errorMessage = 'Incorrect OTP code. Please ask customer to re-check their app.';
+            _errorMessage = tr('wrongCode');
           });
         }
       }
@@ -220,13 +217,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Enter QR Code Token', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+        title: Text(tr('typeQr'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'If the camera cannot read the code, type or paste the QR code token displayed on the customer app:',
+            Text(
+              tr('typeQrHint'),
               style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 14),
@@ -243,7 +240,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text(tr('cancel'), style: TextStyle(color: AppColors.textSecondary)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -257,7 +254,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 _verifyQrToken(text);
               }
             },
-            child: const Text('Verify Token', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            child: Text(tr('check'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -283,7 +280,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
     if (cleanPhone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No customer phone registered for this order.')),
+        SnackBar(content: Text(tr('noPhone'))),
       );
       return;
     }
@@ -310,13 +307,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Contact Support / Customer', style: AppStyles.headingMedium),
+        title: Text(tr('callTitle'), style: AppStyles.headingMedium),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Call the customer to receive the handover QR code or 6-digit OTP code:',
+            Text(
+              tr('callCustomerHint'),
               style: AppStyles.bodyMedium,
             ),
             const SizedBox(height: 12),
@@ -347,24 +344,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       _callCustomer();
                     },
                     icon: const Icon(Icons.phone_rounded, size: 14, color: Colors.white),
-                    label: const Text('Call', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                    label: Text(tr('call'), style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Or contact Balera Dispatch Support:',
+            Text(
+              tr('orSupport'),
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 4),
-            const Text(
-              '📞 Hotline: +251 911 000 000',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textPrimary),
+            Text(
+              SupportContact.phone.isNotEmpty ? '📞 ${SupportContact.phone}' : tr('supportNotSet'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textPrimary),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Support can give you the OTP or complete the order directly if customer cannot be reached.',
+            Text(
+              tr('supportCanHelp'),
               style: TextStyle(fontSize: 11, color: AppColors.textMuted),
             ),
           ],
@@ -372,7 +369,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text(tr('close'), style: TextStyle(color: AppColors.textSecondary)),
           ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
@@ -380,7 +377,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             icon: const Icon(Icons.sync_rounded, size: 16, color: Colors.white),
-            label: const Text('Check Support Status', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            label: Text(tr('checkStatus'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
             onPressed: () async {
               Navigator.pop(ctx);
               await _checkAdminOrSupportStatus(isManual: true);
@@ -435,7 +432,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Scan QR (Primary)',
+                      tr('scanQr'),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: _selectedMethodIndex == 0 ? FontWeight.w700 : FontWeight.w500,
@@ -484,7 +481,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Enter OTP (Option 2)',
+                      tr('enterCode'),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: _selectedMethodIndex == 1 ? FontWeight.w700 : FontWeight.w500,
@@ -506,8 +503,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     return Column(
       children: [
         const SizedBox(height: 12),
-        const Text(
-          'Scan Customer QR Code',
+        Text(
+          tr('scanTitle'),
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w800,
@@ -515,8 +512,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Point camera at the QR code displayed on customer app.',
+        Text(
+          tr('scanHint'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
@@ -545,8 +542,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                             children: [
                               const Icon(Icons.videocam_off_rounded, color: Colors.white70, size: 40),
                               const SizedBox(height: 10),
-                              const Text(
-                                'Camera unavailable or permission denied',
+                              Text(
+                                tr('noCamera'),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: Colors.white, fontSize: 13),
                               ),
@@ -556,7 +553,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primary,
                                 ),
-                                child: const Text('Enter Code Manually', style: TextStyle(color: Colors.white)),
+                                child: Text(tr('useCode'), style: TextStyle(color: Colors.white)),
                               ),
                             ],
                           ),
@@ -614,7 +611,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         OutlinedButton.icon(
           onPressed: _showManualQrDialog,
           icon: const Icon(Icons.keyboard_alt_outlined, size: 18),
-          label: const Text('Type QR Code Manually'),
+          label: Text(tr('typeQr')),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.textPrimary,
             side: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -663,14 +660,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             child: Icon(
               Icons.shield_rounded,
               size: 44,
-              color: AppColors.primary,
+              color: Colors.white,
             ),
           ),
         ),
         const SizedBox(height: 16),
 
-        const Text(
-          'Enter Delivery OTP',
+        Text(
+          tr('codeTitle'),
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w800,
@@ -678,8 +675,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Ask the customer for their 6-digit delivery OTP code.',
+        Text(
+          tr('codeHint'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
@@ -734,7 +731,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         const SizedBox(height: 24),
 
         CustomButton(
-          text: 'Verify OTP & Complete Delivery',
+          text: tr('finish'),
           backgroundColor: AppColors.primary,
           isLoading: _isLoading,
           onPressed: _verifyOtp,
@@ -755,14 +752,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Verify Delivery',
+        title: Text(
+          tr('finishTitle'),
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
         ),
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: 'Call Customer',
+            tooltip: tr('callCustomer'),
             icon: Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(

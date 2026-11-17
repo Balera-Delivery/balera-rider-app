@@ -2,7 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'constants/app_colors.dart';
 import 'screens/splash_screen.dart';
+import 'screens/auth/login_screen.dart';
+import 'l10n/app_strings.dart';
+import 'services/api_client.dart';
 import 'services/auth_service.dart';
+import 'services/push_notification_service.dart';
+
+/// Lets services (outside any screen) open the login page when the session expires.
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+bool _handlingExpiredSession = false;
+
+Future<void> _onSessionExpired() async {
+  if (_handlingExpiredSession || !AuthService().isLoggedIn) return;
+  _handlingExpiredSession = true;
+  await AuthService().logout();
+  final nav = appNavigatorKey.currentState;
+  if (nav != null && nav.mounted) {
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+    ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(
+      const SnackBar(content: Text('Your session ended. Please sign in again.')),
+    );
+  }
+  _handlingExpiredSession = false;
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,17 +38,27 @@ void main() async {
       statusBarBrightness: Brightness.light,
     ),
   );
+  // Push notifications (Firebase). Safe if unavailable (e.g. running in Chrome).
+  await PushNotificationService.initialize();
+  ApiClient.onSessionExpired = _onSessionExpired;
+  await AppStrings.instance.load(); // saved language (English / Afaan Oromoo / Amharic)
   await AuthService().init();
-  runApp(const BalerraRiderApp());
+  // Already logged in: make sure this phone receives job notifications
+  PushNotificationService.registerDevice(AuthService());
+  runApp(const BaleraRiderApp());
 }
 
-class BalerraRiderApp extends StatelessWidget {
-  const BalerraRiderApp({super.key});
+class BaleraRiderApp extends StatelessWidget {
+  const BaleraRiderApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Balerra Rider',
+    // Rebuild every screen when the rider changes the language
+    return ListenableBuilder(
+      listenable: AppStrings.instance,
+      builder: (context, _) => MaterialApp(
+      title: 'Balera Rider',
+      navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -69,6 +104,7 @@ class BalerraRiderApp extends StatelessWidget {
         ),
       ),
       home: const SplashScreen(),
+    ),
     );
   }
 }

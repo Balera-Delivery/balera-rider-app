@@ -1,3 +1,4 @@
+import '../../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_styles.dart';
@@ -118,8 +119,8 @@ class DeliveryCompletedScreen extends StatelessWidget {
                 const SizedBox(height: 32),
 
                 // Headline & Subtitle
-                const Text(
-                  'Delivery Completed!',
+                Text(
+                  tr('deliveredTitle'),
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
@@ -127,8 +128,8 @@ class DeliveryCompletedScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Thank you! The delivery has been\ncompleted successfully.',
+                Text(
+                  tr('deliveredMsg'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
@@ -154,7 +155,7 @@ class DeliveryCompletedScreen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            order.id,
+                            order.displayId,
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -174,36 +175,15 @@ class DeliveryCompletedScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Earned',
+                          Text(
+                            tr('completedAt'),
                             style: TextStyle(
                               fontSize: 14,
                               color: AppColors.textSecondary,
                             ),
                           ),
                           Text(
-                            'ETB ${order.paymentAmount.toStringAsFixed(2)}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Completed at',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                          Text(
-                            order.completedAt ?? '10:48 AM',
+                            order.completedAt ?? '—',
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -220,7 +200,7 @@ class DeliveryCompletedScreen extends StatelessWidget {
 
                 // Primary Blue Action Button: Back to Jobs
                 CustomButton(
-                  text: 'Back to Jobs',
+                  text: tr('backHome'),
                   backgroundColor: AppColors.primary,
                   onPressed: () {
                     Navigator.pushAndRemoveUntil(

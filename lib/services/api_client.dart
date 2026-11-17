@@ -46,6 +46,10 @@ class ApiClient {
     await prefs.setString(_tokenKey, token);
   }
 
+  /// Called when the server says the saved login is no longer valid (HTTP 401).
+  /// The app uses it to sign the rider out and open the login screen.
+  static void Function()? onSessionExpired;
+
   Future<void> clearToken() async {
     _authToken = null;
     final prefs = await SharedPreferences.getInstance();
@@ -196,6 +200,11 @@ class ApiClient {
         } else if (decoded['error'] != null && decoded['error'].toString().isNotEmpty) {
           errorMessage = decoded['error'].toString();
         }
+      }
+      final path = response.request?.url.path ?? '';
+      final isLoginCall = path.contains('/auth/rider/login') || path.contains('/auth/phone/');
+      if (response.statusCode == 401 && !isLoginCall && _authToken != null) {
+        onSessionExpired?.call();
       }
       throw ApiException(errorMessage, statusCode: response.statusCode, details: decoded);
     }

@@ -1,4 +1,6 @@
+import '../../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_styles.dart';
 import '../../models/delivery_order.dart';
@@ -20,6 +22,20 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
   final DeliveryService _deliveryService = DeliveryService();
   bool _isUpdating = false;
 
+  Future<void> _openDirections() async {
+    final o = widget.order;
+    final target = (o.destinationLatitude != null && o.destinationLongitude != null)
+        ? '${o.destinationLatitude},${o.destinationLongitude}'
+        : Uri.encodeComponent('${o.dropoffLocation} Bale Robe');
+    final uri = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$target&travelmode=driving');
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('noMaps'))),
+      );
+    }
+  }
+
   void _onReached() async {
     if (_isUpdating) return;
     setState(() => _isUpdating = true);
@@ -31,7 +47,19 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
         DeliveryStatus.delivered,
         notes: 'Rider arrived at destination drop-off location',
       );
-    } catch (_) {}
+    } catch (e) {
+      final msg = e.toString().replaceAll('ApiException: ', '');
+      // Already marked as arrived (e.g. tapped twice): just continue
+      if (!msg.contains('from DELIVERED')) {
+        if (mounted) {
+          setState(() => _isUpdating = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not update the order: $msg'), backgroundColor: AppColors.danger),
+          );
+        }
+        return;
+      }
+    }
 
     if (mounted) {
       setState(() => _isUpdating = false);
@@ -57,8 +85,8 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
               color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'On The Way',
+        title: Text(
+          tr('onTheWay'),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -99,8 +127,8 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Follow the map route directly to the drop-off location.',
+              Text(
+                tr('onTheWayHint'),
                 style: TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondary,
@@ -140,8 +168,8 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
                           ),
-                          child: const Text(
-                            'En Route',
+                          child: Text(
+                            tr('enRoute'),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -170,8 +198,8 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Pickup (Completed)',
+                              Text(
+                                tr('pickupDone'),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
@@ -217,8 +245,8 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Drop-off Destination',
+                              Text(
+                                tr('dropOff'),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
@@ -242,7 +270,24 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
                 ),
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(height: 16),
+
+              // Turn-by-turn directions to the customer (Google Maps)
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: _openDirections,
+                  icon: const Icon(Icons.directions_rounded, size: 20),
+                  label: Text(tr('directionsDrop'), style: TextStyle(fontWeight: FontWeight.w700)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary, width: 1.5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
 
               // Primary Action Button ("I've Reached")
               CustomButton(
@@ -259,257 +304,5 @@ class _OnTheWayScreenState extends State<OnTheWayScreen> {
   }
 }
 
-/// Visual Route Map View for Rider tracking way to destination
-class _RiderRouteMapView extends StatelessWidget {
-  final String pickupAddress;
-  final String destinationAddress;
-  final double height;
 
-  const _RiderRouteMapView({
-    required this.pickupAddress,
-    required this.destinationAddress,
-    this.height = 220,
-  });
 
-  @override
-  Widget build(BuildContext context) {
-    final pLabel = pickupAddress.trim().length > 15
-        ? '${pickupAddress.trim().substring(0, 13)}...'
-        : pickupAddress.trim();
-    final dLabel = destinationAddress.trim().length > 15
-        ? '${destinationAddress.trim().substring(0, 13)}...'
-        : destinationAddress.trim();
-
-    return Container(
-      height: height,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: const Color(0xFFE5E7EB),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          children: [
-            // Map Grid and Streets
-            CustomPaint(
-              size: Size.infinite,
-              painter: _RiderMapGridPainter(),
-            ),
-
-            // Active Route Polyline
-            CustomPaint(
-              size: Size.infinite,
-              painter: _RiderRoutePainter(),
-            ),
-
-            // Pickup Marker
-            Positioned(
-              top: 50,
-              left: 40,
-              child: Column(
-                children: [
-                  const Icon(Icons.location_pin, color: AppColors.primary, size: 32),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 4,
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      pLabel.isNotEmpty ? pLabel : 'Pickup',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Live Rider Moped Marker
-            Positioned(
-              top: 105,
-              left: 140,
-              child: Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.4),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.two_wheeler_rounded,
-                  size: 18,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-
-            // Destination Marker
-            Positioned(
-              bottom: 45,
-              right: 40,
-              child: Column(
-                children: [
-                  const Icon(Icons.location_pin, color: Color(0xFFE11D48), size: 32),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 4,
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      dLabel.isNotEmpty ? dLabel : 'Drop-off',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFE11D48),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Top Left ETA & Live Route Badge
-            Positioned(
-              top: 12,
-              left: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.directions_bike_rounded, size: 14, color: AppColors.primary),
-                    SizedBox(width: 5),
-                    Text(
-                      'Route to Destination (~4-6 min)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RiderMapGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final roadPaint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 14
-      ..style = PaintingStyle.stroke;
-
-    final roadBorderPaint = Paint()
-      ..color = const Color(0xFFD1D5DB)
-      ..strokeWidth = 16
-      ..style = PaintingStyle.stroke;
-
-    final greenAreaPaint = Paint()
-      ..color = const Color(0xFFD1FAE5)
-      ..style = PaintingStyle.fill;
-
-    // Draw landmark parks
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(20, 25, 75, 75), const Radius.circular(8)),
-      greenAreaPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(size.width - 95, 120, 75, 75), const Radius.circular(8)),
-      greenAreaPaint,
-    );
-
-    // Draw roads
-    final path1 = Path()
-      ..moveTo(0, size.height * 0.35)
-      ..lineTo(size.width, size.height * 0.45);
-
-    final path2 = Path()
-      ..moveTo(size.width * 0.35, 0)
-      ..lineTo(size.width * 0.45, size.height);
-
-    final path3 = Path()
-      ..moveTo(0, size.height * 0.75)
-      ..lineTo(size.width, size.height * 0.65);
-
-    canvas.drawPath(path1, roadBorderPaint);
-    canvas.drawPath(path1, roadPaint);
-    canvas.drawPath(path2, roadBorderPaint);
-    canvas.drawPath(path2, roadPaint);
-    canvas.drawPath(path3, roadBorderPaint);
-    canvas.drawPath(path3, roadPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _RiderRoutePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final routePaint = Paint()
-      ..color = const Color(0xFF2563EB)
-      ..strokeWidth = 4.5
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    final path = Path()
-      ..moveTo(56, 80)
-      ..cubicTo(90, 110, 120, 120, 150, 125)
-      ..cubicTo(190, 130, 230, 150, size.width - 60, size.height - 75);
-
-    canvas.drawPath(path, routePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}

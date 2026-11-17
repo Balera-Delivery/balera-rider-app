@@ -1,4 +1,24 @@
+import 'dart:math' as math;
 import 'package:intl/intl.dart';
+
+/// One restaurant (or sender address) the rider must pick up from, with its dishes.
+class PickupStop {
+  final String name;
+  final String address;
+  final String phone;
+  final List<String> items; // e.g. "2 × Shiro"
+  final double? latitude;
+  final double? longitude;
+
+  const PickupStop({
+    required this.name,
+    this.address = '',
+    this.phone = '',
+    this.items = const [],
+    this.latitude,
+    this.longitude,
+  });
+}
 
 enum DeliveryStatus {
   assigned,
@@ -114,6 +134,8 @@ class DeliveryOrder {
   final double? pickupLongitude;
   final double? destinationLatitude;
   final double? destinationLongitude;
+  /// Every restaurant to pick up from (food orders; several for multi-restaurant carts)
+  final List<PickupStop> pickupStops;
 
   String get displayId => trackingCode.isNotEmpty ? trackingCode : id;
 
@@ -147,52 +169,106 @@ class DeliveryOrder {
     this.pickupLongitude,
     this.destinationLatitude,
     this.destinationLongitude,
+    this.pickupStops = const [],
   });
 
   factory DeliveryOrder.fromJson(Map<String, dynamic> json) {
-    DateTime createdAt = DateTime.now();
-    if (json['createdAt'] != null) {
+    DateTime? parseDate(dynamic v) {
+      if (v == null) return null;
       try {
-        createdAt = DateTime.parse(json['createdAt'].toString()).toLocal();
-      } catch (_) {}
+        return DateTime.parse(v.toString()).toLocal();
+      } catch (_) {
+        return null;
+      }
     }
 
+    double? toDouble(dynamic v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '');
+    String str(dynamic v) => v?.toString().trim() ?? '';
+
+    final createdAt = parseDate(json['createdAt']) ?? DateTime.now();
+    final updatedAt = parseDate(json['updatedAt']);
     final timeFormatter = DateFormat('hh:mm a');
     final dateFormatter = DateFormat('MMM dd, yyyy');
 
-    final customer = json['customer'] is Map ? json['customer'] as Map<String, dynamic> : null;
-    final customerName = customer?['fullName']?.toString() ?? json['customerName']?.toString() ?? 'Balerra Customer';
-    final rawCustPhone = customer?['phoneNumber']?.toString() ?? customer?['phone']?.toString() ?? json['customerPhone']?.toString();
-    final rawRecPhone = json['receiverPhone']?.toString() ?? json['dropoffPhone']?.toString();
-    final effectivePhone = (rawCustPhone != null && rawCustPhone.isNotEmpty)
-        ? rawCustPhone
-        : (rawRecPhone != null && rawRecPhone.isNotEmpty ? rawRecPhone : '+251 911 000 000');
-    final customerPhone = effectivePhone;
+    final customer = json['customer'] is Map ? Map<String, dynamic>.from(json['customer'] as Map) : null;
+    final customerName = str(customer?['fullName']).isNotEmpty
+        ? str(customer?['fullName'])
+        : (str(json['customerName']).isNotEmpty ? str(json['customerName']) : 'Customer');
+    final customerPhone = str(customer?['phoneNumber']).isNotEmpty
+        ? str(customer?['phoneNumber'])
+        : str(json['customerPhone']);
 
-    final orderObj = json['order'] is Map ? json['order'] as Map<String, dynamic> : null;
-    final restaurant = orderObj?['restaurant'] is Map ? orderObj!['restaurant'] as Map<String, dynamic> : null;
-    final restaurantName = restaurant?['name']?.toString();
-    final restaurantAddress = restaurant?['address']?.toString();
+    // Pickup stops: one per restaurant in the order (dishes grouped by restaurant)
+    final orderObj = json['order'] is Map ? Map<String, dynamic>.from(json['order'] as Map) : null;
+    final mainRestaurant = orderObj?['restaurant'] is Map ? Map<String, dynamic>.from(orderObj!['restaurant'] as Map) : null;
+    final items = orderObj?['items'] is List ? (orderObj!['items'] as List) : const [];
+    final stopsByKey = <String, Map<String, dynamic>>{};
+    final itemsByKey = <String, List<String>>{};
+    for (final raw in items) {
+      if (raw is! Map) continue;
+      final it = Map<String, dynamic>.from(raw);
+      final r = it['restaurant'] is Map ? Map<String, dynamic>.from(it['restaurant'] as Map) : mainRestaurant;
+      final name = str(r?['name']).isNotEmpty ? str(r?['name']) : str(it['restaurantName']);
+      final key = str(it['restaurantId']).isNotEmpty ? str(it['restaurantId']) : (name.isNotEmpty ? name : 'restaurant');
+      stopsByKey.putIfAbsent(key, () => {...?r, 'name': name});
+      final qty = (it['quantity'] as num?)?.toInt() ?? 1;
+      itemsByKey.putIfAbsent(key, () => []).add('$qty × ${str(it['name'])}');
+    }
+    if (stopsByKey.isEmpty && mainRestaurant != null) {
+      stopsByKey['main'] = mainRestaurant;
+    }
+    final pickupStops = stopsByKey.entries
+        .map((e) => PickupStop(
+              name: str(e.value['name']).isNotEmpty ? str(e.value['name']) : 'Restaurant',
+              address: str(e.value['address']),
+              phone: str(e.value['phone1']),
+              items: itemsByKey[e.key] ?? const [],
+              latitude: toDouble(e.value['latitude']),
+              longitude: toDouble(e.value['longitude']),
+            ))
+        .toList();
+    final isFood = pickupStops.isNotEmpty;
 
-    final pickup = restaurantName != null
-        ? '$restaurantName${restaurantAddress != null && restaurantAddress.isNotEmpty ? ' ($restaurantAddress)' : ''}'
-        : (json['pickupLocation']?.toString() ?? 'Pickup Point');
-    final destination = json['destination']?.toString() ?? 'Destination';
-    final recName = json['receiverName']?.toString() ?? customerName;
-    final recPhone = (rawRecPhone != null && rawRecPhone.isNotEmpty) ? rawRecPhone : effectivePhone;
+    final rawPickup = str(json['pickupLocation']);
+    final pickup = pickupStops.length > 1
+        ? '${pickupStops.length} restaurants: ${pickupStops.map((p) => p.name).join(', ')}'
+        : pickupStops.length == 1
+            ? '${pickupStops.first.name}${pickupStops.first.address.isNotEmpty ? ' (${pickupStops.first.address})' : ''}'
+            : (rawPickup.isNotEmpty ? rawPickup : 'Pickup address not set');
+    // Food: call the restaurant. Package: the sender is the customer.
+    final pickupPhone = isFood ? pickupStops.first.phone : customerPhone;
 
-    final rawStatus = json['status']?.toString() ?? 'ASSIGNED';
-    final parsedStatus = DeliveryStatusExtension.fromBackendString(rawStatus);
+    final destination = str(json['destination']).isNotEmpty ? str(json['destination']) : 'Drop-off address not set';
+    final recName = str(json['receiverName']).isNotEmpty ? str(json['receiverName']) : customerName;
+    final rawRecPhone = str(json['receiverPhone']).isNotEmpty ? str(json['receiverPhone']) : str(json['dropoffPhone']);
+    final recPhone = rawRecPhone.isNotEmpty ? rawRecPhone : customerPhone;
 
-    final rawId = json['id']?.toString() ?? json['trackingCode']?.toString() ?? '#DLV';
-    final rawTracking = json['trackingCode']?.toString() ?? rawId;
+    final parsedStatus = DeliveryStatusExtension.fromBackendString(json['status']?.toString());
+    final rawId = str(json['id']).isNotEmpty ? str(json['id']) : str(json['trackingCode']);
+    final rawTracking = str(json['trackingCode']).isNotEmpty ? str(json['trackingCode']) : rawId;
 
-    final extractedOtp = json['otpCode']?.toString() ??
-        json['otp']?['otpCode']?.toString() ??
-        json['otp']?['code']?.toString() ??
-        '';
-    final qrToken = json['qrCodeToken']?.toString();
-    final fee = (json['riderFee'] as num? ?? json['paymentAmount'] as num?)?.toDouble() ?? 50.0;
+    final pickupLat = toDouble(json['pickupLatitude']) ?? (pickupStops.isNotEmpty ? pickupStops.first.latitude : null);
+    final pickupLng = toDouble(json['pickupLongitude']) ?? (pickupStops.isNotEmpty ? pickupStops.first.longitude : null);
+    final destLat = toDouble(json['destinationLatitude']);
+    final destLng = toDouble(json['destinationLongitude']);
+
+    // Straight-line distance between pickup and drop-off (only when both points are known)
+    String distance = '';
+    if (pickupLat != null && pickupLng != null && destLat != null && destLng != null) {
+      const r = 6371.0;
+      double rad(double d) => d * math.pi / 180;
+      final dLat = rad(destLat - pickupLat);
+      final dLng = rad(destLng - pickupLng);
+      final h = math.sin(dLat / 2) * math.sin(dLat / 2) +
+          math.cos(rad(pickupLat)) * math.cos(rad(destLat)) * math.sin(dLng / 2) * math.sin(dLng / 2);
+      final km = 2 * r * math.asin(math.sqrt(h));
+      distance = km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
+    }
+
+    final itemDescription = str(json['itemDescription']).isNotEmpty
+        ? str(json['itemDescription'])
+        : (pickupStops.expand((p) => p.items).join(', '));
+    final isFinished = parsedStatus == DeliveryStatus.completed || parsedStatus == DeliveryStatus.delivered;
 
     return DeliveryOrder(
       id: rawId,
@@ -200,30 +276,33 @@ class DeliveryOrder {
       assignedTime: timeFormatter.format(createdAt),
       pickupLocation: pickup,
       pickupAddressDetails: pickup,
-      pickupPhone: restaurant?['phone1']?.toString() ?? customerPhone,
+      pickupPhone: pickupPhone,
       dropoffLocation: destination,
       dropoffAddressDetails: destination,
       dropoffPhone: recPhone,
-      eta: '25 min',
-      distance: '3.5 km',
-      itemType: json['itemType']?.toString() ?? (restaurantName != null ? 'Food & Drinks' : 'Package'),
-      itemDescription: json['itemDescription']?.toString() ?? 'Delivery package',
+      eta: '',
+      distance: distance,
+      itemType: str(json['itemType']).isNotEmpty ? str(json['itemType']) : (isFood ? 'Food' : 'Package'),
+      itemDescription: itemDescription,
       customerName: customerName,
       customerPhone: customerPhone,
       receiverName: recName,
       receiverPhone: recPhone,
-      specialInstructions: json['specialInstructions']?.toString() ?? 'Handle with standard delivery care.',
-      paymentAmount: fee,
+      specialInstructions: str(json['specialInstructions']),
+      // Rider earning per delivery (the server counts 50 ETB when no fee was saved)
+      paymentAmount: toDouble(json['riderFee']) ?? 50.0,
       status: parsedStatus,
-      otpCode: extractedOtp,
-      qrCodeToken: qrToken,
-      completedAt: (json['status'] == 'COMPLETED' || json['status'] == 'DELIVERED') ? timeFormatter.format(createdAt) : null,
+      // The customer's OTP / QR are never sent to the rider (the customer must show them)
+      otpCode: '',
+      qrCodeToken: null,
+      completedAt: isFinished ? timeFormatter.format(updatedAt ?? createdAt) : null,
       date: '${dateFormatter.format(createdAt)} • ${timeFormatter.format(createdAt)}',
       isUpcoming: parsedStatus == DeliveryStatus.assigned,
-      pickupLatitude: (json['pickupLatitude'] as num?)?.toDouble(),
-      pickupLongitude: (json['pickupLongitude'] as num?)?.toDouble(),
-      destinationLatitude: (json['destinationLatitude'] as num?)?.toDouble(),
-      destinationLongitude: (json['destinationLongitude'] as num?)?.toDouble(),
+      pickupLatitude: pickupLat,
+      pickupLongitude: pickupLng,
+      destinationLatitude: destLat,
+      destinationLongitude: destLng,
+      pickupStops: pickupStops,
     );
   }
 
@@ -286,6 +365,7 @@ class DeliveryOrder {
       pickupLongitude: pickupLongitude ?? this.pickupLongitude,
       destinationLatitude: destinationLatitude ?? this.destinationLatitude,
       destinationLongitude: destinationLongitude ?? this.destinationLongitude,
+      pickupStops: pickupStops,
     );
   }
 }
